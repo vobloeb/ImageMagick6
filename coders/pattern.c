@@ -976,7 +976,7 @@ static Image *ReadPATTERNImage(const ImageInfo *image_info,
       ThrowReaderException(OptionError,"UnrecognizedImageFormat");
     }
   image=BlobToImage(blob_info,blob,extent,exception);
-  if (image_info->size != (char *) NULL)
+  if ((image != (Image *) NULL) && (image_info->size != (char *) NULL))
     {
       Image
         *pattern_image;
@@ -987,8 +987,16 @@ static Image *ReadPATTERNImage(const ImageInfo *image_info,
       pattern_image=image;
       image=AcquireImage(image_info);
       (void) SetImageBackgroundColor(image);
-      (void) SetImageOpacity(pattern_image,OpaqueOpacity);
+      /*
+        Keep an existing matte channel opaque, but don't add one: that would
+        make TextureImage() composite each tile instead of copying rows.
+      */
+      if (pattern_image->matte != MagickFalse)
+        (void) SetImageOpacity(pattern_image,OpaqueOpacity);
       (void) TextureImage(image,pattern_image);
+      /* The offset is already in the pixels.  Don't apply it again in -draw. */
+      image->tile_offset.x=0;
+      image->tile_offset.y=0;
       pattern_image=DestroyImage(pattern_image);
     }
   blob_info=DestroyImageInfo(blob_info);

@@ -18,7 +18,26 @@
 #
 . ./common.shi
 . ${srcdir}/tests/common.shi
-echo "1..1"
+echo "1..5"
 
 ${VALIDATE} -validate composite && echo "ok" || echo "not ok"
+
+# For the 30x30 checkerboard, sampling at +32-32 is a roll by -2+2.
+expected=$(${CONVERT} -size 60x60 pattern:checkerboard -roll -2+2 \
+  -alpha set -format '%#' info:)
+check_tile()
+{
+  if actual=$(${CONVERT} "$@" -alpha set -format '%#' info:) &&
+     [ -n "$expected" ] && [ "$actual" = "$expected" ]; then
+    echo "ok"
+  else
+    echo "not ok # $*"
+  fi
+}
+check_tile -size 60x60 -tile-offset +32-32 pattern:checkerboard
+check_tile -size 60x60 -tile-offset +32-32 tile:pattern:checkerboard
+check_tile -size 60x60 -tile-offset +32-32 -background none \
+  -virtual-pixel None pattern:checkerboard
+check_tile -tile-offset +32-32 -tile pattern:checkerboard -size 60x60 \
+  xc: -draw 'color 0,0 reset'
 :

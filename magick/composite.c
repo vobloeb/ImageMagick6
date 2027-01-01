@@ -2941,13 +2941,16 @@ MagickExport MagickBooleanType TextureImage(Image *image,const Image *texture)
     status;
 
   ssize_t
-    y;
+    x_offset,
+    y,
+    y_offset;
 
   assert(image != (Image *) NULL);
   assert(image->signature == MagickCoreSignature);
   if (IsEventLogging() != MagickFalse)
     (void) LogMagickEvent(TraceEvent,GetMagickModule(),"...");
-  if (texture == (const Image *) NULL)
+  if ((texture == (const Image *) NULL) || (texture->columns == 0) ||
+      (texture->rows == 0))
     return(MagickFalse);
   if (SetImageStorageClass(image,DirectClass) == MagickFalse)
     return(MagickFalse);
@@ -2957,6 +2960,16 @@ MagickExport MagickBooleanType TextureImage(Image *image,const Image *texture)
     return(MagickFalse);
   (void) TransformImageColorspace(texture_image,image->colorspace);
   (void) SetImageVirtualPixelMethod(texture_image,TileVirtualPixelMethod);
+  /*
+    The canvas origin samples the tile at (x_offset,y_offset).  Reduce the
+    signed offsets before mixing them with the unsigned tile dimensions.
+  */
+  x_offset=texture_image->tile_offset.x % (ssize_t) texture_image->columns;
+  if (x_offset < 0)
+    x_offset+=(ssize_t) texture_image->columns;
+  y_offset=texture_image->tile_offset.y % (ssize_t) texture_image->rows;
+  if (y_offset < 0)
+    y_offset+=(ssize_t) texture_image->rows;
   status=MagickTrue;
   if ((image->compose != CopyCompositeOp) &&
       ((image->compose != OverCompositeOp) || (image->matte != MagickFalse) ||
@@ -2965,20 +2978,21 @@ MagickExport MagickBooleanType TextureImage(Image *image,const Image *texture)
       /*
         Tile texture onto the image background.
       */
-      for (y=0; y < (ssize_t) image->rows; y+=(ssize_t) texture_image->rows)
+      for (y=(-y_offset); y < (ssize_t) image->rows;
+           y+=(ssize_t) texture_image->rows)
       {
         ssize_t
           x;
 
         if (status == MagickFalse)
           continue;
-        for (x=0; x < (ssize_t) image->columns; x+=(ssize_t) texture_image->columns)
+        for (x=(-x_offset); x < (ssize_t) image->columns;
+             x+=(ssize_t) texture_image->columns)
         {
           MagickBooleanType
             thread_status;
 
-          thread_status=CompositeImage(image,image->compose,texture_image,x+
-            texture_image->tile_offset.x,y+texture_image->tile_offset.y);
+          thread_status=CompositeImage(image,image->compose,texture_image,x,y);
           if (thread_status == MagickFalse)
             {
               status=thread_status;
@@ -2991,7 +3005,7 @@ MagickExport MagickBooleanType TextureImage(Image *image,const Image *texture)
               proceed;
 
             proceed=SetImageProgress(image,TextureImageTag,(MagickOffsetType)
-              y,image->rows);
+              MagickMax(y,0),image->rows);
             if (proceed == MagickFalse)
               status=MagickFalse;
           }
@@ -3036,8 +3050,8 @@ MagickExport MagickBooleanType TextureImage(Image *image,const Image *texture)
 
     if (status == MagickFalse)
       continue;
-    p=GetCacheViewVirtualPixels(texture_view,texture_image->tile_offset.x,(y+
-      texture_image->tile_offset.y) % texture_image->rows,
+    p=GetCacheViewVirtualPixels(texture_view,x_offset,
+      (ssize_t) (((size_t) y+(size_t) y_offset) % texture_image->rows),
       texture_image->columns,1,exception);
     q=QueueCacheViewAuthenticPixels(image_view,0,y,image->columns,1,
       exception);
